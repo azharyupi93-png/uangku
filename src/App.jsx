@@ -57,22 +57,6 @@ const getLocalDateValue = () => {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-async function deleteTransaction(transaction) {
-  const confirmed = window.confirm(
-    `Hapus transaksi "${transaction.title}" sebesar ${rupiah(transaction.amount)}?`,
-  )
-  if (!confirmed) return
-
-  try {
-    await deleteDoc(doc(db, 'transactions', transaction.id))
-    setToast('Transaksi berhasil dihapus')
-    setTimeout(() => setToast(''), 2500)
-  } catch (error) {
-    console.error('Failed to delete transaction:', error)
-    setToast(`Transaksi gagal dihapus: ${error.message}`)
-  }
-}
-
 const rupiah = (value) =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -155,6 +139,22 @@ function App() {
     }
   }
 
+  async function deleteTransaction(transaction) {
+    const confirmed = window.confirm(
+      `Hapus transaksi "${transaction.title}" sebesar ${rupiah(transaction.amount)}?`,
+    )
+    if (!confirmed) return
+
+    try {
+      await deleteDoc(doc(db, 'transactions', transaction.id))
+      setToast('Transaksi berhasil dihapus')
+      setTimeout(() => setToast(''), 2500)
+    } catch (error) {
+      console.error('Failed to delete transaction:', error)
+      setToast(`Transaksi gagal dihapus: ${error.message}`)
+    }
+  }
+
   const summary = useMemo(() => {
     const income = transactions
       .filter((item) => item.type === 'income')
@@ -164,6 +164,63 @@ function App() {
       .reduce((sum, item) => sum + item.amount, 0)
     return { income, expense, balance: income - expense }
   }, [transactions])
+
+  const chartData = useMemo(() => {
+    const year = currentDate.getFullYear()
+    const currentMonth = currentDate.getMonth()
+    const buckets = period === 'Bulan ini'
+      ? (() => {
+          const monthEnd = new Date(year, currentMonth + 1, 0).getDate()
+          const days = [...new Set([1, 5, 10, 15, 20, 25, monthEnd, currentDate.getDate()])]
+            .filter((day) => day <= currentDate.getDate())
+            .sort((a, b) => a - b)
+          return days.map((day) => ({
+            name: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(
+              new Date(year, currentMonth, day),
+            ),
+            through: `${year}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+          }))
+        })()
+      : Array.from({ length: currentMonth + 1 }, (_, month) => {
+          const lastDay = month === currentMonth
+            ? currentDate.getDate()
+            : new Date(year, month + 1, 0).getDate()
+          return {
+            name: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(new Date(year, month, 1)),
+            through: `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+          }
+        })
+
+    const start = period === 'Bulan ini'
+      ? `${year}-${String(currentMonth + 1).padStart(2, '0')}-01`
+      : `${year}-01-01`
+    return buckets.map((bucket) => {
+      const totals = transactions.reduce((sum, transaction) => {
+        if (transaction.date < start || transaction.date > bucket.through) return sum
+        if (transaction.type === 'income') sum.income += transaction.amount
+        if (transaction.type === 'expense') sum.expense += transaction.amount
+        return sum
+      }, { income: 0, expense: 0 })
+      return { name: bucket.name, ...totals }
+    })
+  }, [currentDate, period, transactions])
+
+  const monthlyExpenses = useMemo(() => {
+    const monthPrefix = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-`
+    const totals = new Map()
+    transactions.forEach((transaction) => {
+      if (transaction.type !== 'expense' || !transaction.date.startsWith(monthPrefix)) return
+      const category = transaction.category || 'Lainnya'
+      totals.set(category, (totals.get(category) || 0) + transaction.amount)
+    })
+    const total = [...totals.values()].reduce((sum, amount) => sum + amount, 0)
+    return {
+      total,
+      categories: [...totals.entries()]
+        .map(([category, amount]) => ({ category, amount, share: total ? (amount / total) * 100 : 0 }))
+        .sort((a, b) => b.amount - a.amount),
+    }
+  }, [currentDate, transactions])
 
   if (!isFirebaseConfigured) {
     return (
@@ -182,24 +239,6 @@ function App() {
   }
 
   if (!user) return <AuthScreen />
-
-  const chartDays = [1, 5, 10, 15, 20, 25, new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()]
-  const chartValues = [
-    [0, 0],
-    [2400000, 800000],
-    [5200000, 1900000],
-    [4800000, 2500000],
-    [7200000, 3100000],
-    [6900000, 3900000],
-    [8500000, 4700000],
-  ]
-  const chartData = chartDays.map((day, index) => ({
-    name: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(
-      new Date(currentDate.getFullYear(), currentDate.getMonth(), day),
-    ),
-    income: chartValues[index][0],
-    expense: chartValues[index][1],
-  }))
 
   return (
     <div className="app-shell">
@@ -315,28 +354,30 @@ function App() {
               <div className="panel budget-panel">
                 <div className="panel-header">
                   <div>
-                    <p className="panel-kicker">Anggaran</p>
-                    <h2>Pengeluaran</h2>
+                    <p className="panel-kicker">Bulan ini · {rupiah(monthlyExpenses.total)}</p>
+                    <h2>Pengeluaran per kategori</h2>
                   </div>
-                  <button className="ghost-button">Lihat semua</button>
+                  <button className="ghost-button" onClick={() => setActivePage('Transaksi')}>Transaksi</button>
                 </div>
-                <div className="budget-list">
-                  {[
-                    ['Makanan', 2380000, 3000000, '#6d5dfc', Utensils],
-                    ['Belanja', 1260000, 2000000, '#f2a65a', ShoppingBag],
-                    ['Transportasi', 840000, 1500000, '#50bca3', Car],
-                  ].map(([name, used, limit, color, Icon]) => (
-                    <div className="budget-item" key={name}>
+                {monthlyExpenses.categories.length ? (
+                  <div className="budget-list">
+                  {monthlyExpenses.categories.map(({ category, amount, share }, index) => {
+                    const Icon = iconMap[category] || Ellipsis
+                    const color = ['#6d5dfc', '#f2a65a', '#50bca3', '#e87991', '#4b9ed8'][index % 5]
+                    return (
+                    <div className="budget-item" key={category}>
                       <div className="category-icon" style={{ background: `${color}18`, color }}>
                         <Icon size={18} />
                       </div>
                       <div className="budget-copy">
-                        <div><strong>{name}</strong><span>{rupiah(used)} <em>/ {rupiah(limit)}</em></span></div>
-                        <div className="progress"><span style={{ width: `${(used / limit) * 100}%`, background: color }} /></div>
+                        <div><strong>{category}</strong><span>{rupiah(amount)} <em>· {Math.round(share)}%</em></span></div>
+                        <div className="progress"><span style={{ width: `${share}%`, background: color }} /></div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                    )
+                  })}
+                  </div>
+                ) : <div className="empty-state">Belum ada pengeluaran bulan ini.</div>}
               </div>
             </section>
 
