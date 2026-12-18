@@ -9,6 +9,7 @@ import {
   Search,
   Settings,
   Target,
+  Trash2,
   WalletCards,
   X,
   Utensils,
@@ -40,6 +41,8 @@ import {
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   onSnapshot,
   query,
   where,
@@ -52,6 +55,22 @@ const getLocalDateValue = () => {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${date.getFullYear()}-${month}-${day}`
+}
+
+async function deleteTransaction(transaction) {
+  const confirmed = window.confirm(
+    `Hapus transaksi "${transaction.title}" sebesar ${rupiah(transaction.amount)}?`,
+  )
+  if (!confirmed) return
+
+  try {
+    await deleteDoc(doc(db, 'transactions', transaction.id))
+    setToast('Transaksi berhasil dihapus')
+    setTimeout(() => setToast(''), 2500)
+  } catch (error) {
+    console.error('Failed to delete transaction:', error)
+    setToast(`Transaksi gagal dihapus: ${error.message}`)
+  }
 }
 
 const rupiah = (value) =>
@@ -227,7 +246,7 @@ function App() {
               month: 'long',
               year: 'numeric',
             }).format(currentDate)}</p>
-            <h1>Ringkasan keuangan</h1>
+            <h1>{activePage === 'Ringkasan' ? 'Ringkasan keuangan' : activePage}</h1>
           </div>
           <div className="top-actions">
             <button className="search-button"><Search size={18} /><span>Cari transaksi</span></button>
@@ -237,7 +256,22 @@ function App() {
           </div>
         </header>
 
-        {activePage !== 'Ringkasan' ? (
+        {activePage === 'Transaksi' ? (
+          <section className="panel transactions-panel full-transactions">
+            <div className="panel-header">
+              <div>
+                <p className="panel-kicker">Semua catatan</p>
+                <h2>Transaksi</h2>
+              </div>
+              <span className="transaction-count">{transactions.length} transaksi</span>
+            </div>
+            <TransactionList
+              transactions={transactions}
+              showAll
+              onDelete={deleteTransaction}
+            />
+          </section>
+        ) : activePage !== 'Ringkasan' ? (
           <ComingSoon page={activePage} />
         ) : (
           <>
@@ -338,16 +372,16 @@ function StatCard({ label, value, tone, icon: Icon }) {
   )
 }
 
-function TransactionList({ transactions }) {
+function TransactionList({ transactions, showAll = false, onDelete }) {
   if (!transactions.length) {
     return <div className="empty-state">Belum ada transaksi.</div>
   }
   return (
     <div className="transaction-list">
-      {transactions.slice(0, 5).map((item) => {
+      {(showAll ? transactions : transactions.slice(0, 5)).map((item) => {
         const Icon = iconMap[item.category] || Ellipsis
         return (
-          <div className="transaction-row" key={item.id}>
+          <div className={onDelete ? 'transaction-row has-actions' : 'transaction-row'} key={item.id}>
             <div className={`category-icon ${item.type}`}>
               <Icon size={18} />
             </div>
@@ -359,6 +393,17 @@ function TransactionList({ transactions }) {
             <strong className={item.type === 'income' ? 'amount income' : 'amount'}>
               {item.type === 'income' ? '+' : '-'}{rupiah(item.amount)}
             </strong>
+            {onDelete && (
+              <button
+                className="transaction-action"
+                type="button"
+                aria-label={`Hapus transaksi ${item.title}`}
+                title="Hapus transaksi"
+                onClick={() => onDelete(item)}
+              >
+                <Trash2 size={17} />
+              </button>
+            )}
           </div>
         )
       })}

@@ -55,9 +55,14 @@
 .progress span { display: block; height: 100%; border-radius: 99px; }
 
 .transactions-panel { margin-top: 16px; padding: 20px; }
+.full-transactions { margin-top: 0; min-height: 300px; }
+.transaction-count { color: #9a9dab; font-size: 12px; }
 .transaction-list { margin-top: 10px; }
 .transaction-row { min-height: 67px; display: grid; grid-template-columns: 39px minmax(160px, 1fr) 110px 130px; align-items: center; gap: 12px; border-top: 1px solid #f0f1f4; }
+.transaction-row.has-actions { grid-template-columns: 39px minmax(160px, 1fr) 110px 130px 36px; }
 .transaction-row:first-child { border-top: 0; }
+.transaction-action { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: 8px; color: #a0a2af; background: transparent; }
+.transaction-action:hover { color: #d65b63; background: #fff0f0; }
 .transaction-name { display: flex; flex-direction: column; }
 .transaction-name strong { font-size: 13px; }
 .transaction-name span, .transaction-date { color: #9a9dab; font-size: 12px; }
@@ -124,6 +129,7 @@
   .chart-wrap { height: 220px; }
   .transactions-panel { padding: 16px 12px; }
   .transaction-row { grid-template-columns: 39px 1fr 100px; }
+  .transaction-row.has-actions { grid-template-columns: 39px minmax(0, 1fr) 100px 34px; gap: 6px; }
   .transaction-date { display: none; }
   .form-row { grid-template-columns: 1fr; }
 }
