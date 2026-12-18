@@ -41,7 +41,6 @@ import {
   addDoc,
   collection,
   onSnapshot,
-  orderBy,
   query,
   where,
 } from 'firebase/firestore'
@@ -104,10 +103,14 @@ function App() {
     const transactionsQuery = query(
       collection(db, 'transactions'),
       where('userId', '==', user.uid),
-      orderBy('date', 'desc'),
     )
     return onSnapshot(transactionsQuery, (snapshot) => {
-      setTransactions(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })))
+      const items = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+      items.sort((a, b) => b.date.localeCompare(a.date))
+      setTransactions(items)
+    }, (error) => {
+      console.error('Failed to load transactions:', error)
+      setToast(`Gagal memuat transaksi: ${error.message}`)
     })
   }, [user])
 
@@ -117,15 +120,20 @@ function App() {
   }
 
   async function saveTransaction(form) {
-    await addDoc(collection(db, 'transactions'), {
-      ...form,
-      amount: Number(form.amount),
-      userId: user.uid,
-      createdAt: new Date(),
-    })
-    setShowModal(false)
-    setToast('Transaksi berhasil ditambahkan')
-    setTimeout(() => setToast(''), 2500)
+    try {
+      await addDoc(collection(db, 'transactions'), {
+        ...form,
+        amount: Number(form.amount),
+        userId: user.uid,
+        createdAt: new Date(),
+      })
+      setShowModal(false)
+      setToast('Transaksi berhasil ditambahkan')
+      setTimeout(() => setToast(''), 2500)
+    } catch (error) {
+      console.error('Failed to save transaction:', error)
+      setToast(`Transaksi gagal disimpan: ${error.message}`)
+    }
   }
 
   const summary = useMemo(() => {
