@@ -48,7 +48,13 @@ import {
 import { auth, db, isFirebaseConfigured } from './firebase'
 import './App.css'
 
-const today = new Date().toISOString().slice(0, 10)
+const getLocalDateValue = () => {
+  const date = new Date()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
 const rupiah = (value) =>
   new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -69,6 +75,7 @@ const iconMap = {
 }
 
 function App() {
+  const [currentDate, setCurrentDate] = useState(() => new Date())
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [transactions, setTransactions] = useState([])
@@ -76,6 +83,11 @@ function App() {
   const [showModal, setShowModal] = useState(false)
   const [toast, setToast] = useState('')
   const [period, setPeriod] = useState('Bulan ini')
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentDate(new Date()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
@@ -144,15 +156,23 @@ function App() {
 
   if (!user) return <AuthScreen />
 
-  const chartData = [
-    { name: '1 Mei', income: 0, expense: 0 },
-    { name: '5 Mei', income: 2400000, expense: 800000 },
-    { name: '10 Mei', income: 5200000, expense: 1900000 },
-    { name: '15 Mei', income: 4800000, expense: 2500000 },
-    { name: '20 Mei', income: 7200000, expense: 3100000 },
-    { name: '25 Mei', income: 6900000, expense: 3900000 },
-    { name: '30 Mei', income: 8500000, expense: 4700000 },
+  const chartDays = [1, 5, 10, 15, 20, 25, new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate()]
+  const chartValues = [
+    [0, 0],
+    [2400000, 800000],
+    [5200000, 1900000],
+    [4800000, 2500000],
+    [7200000, 3100000],
+    [6900000, 3900000],
+    [8500000, 4700000],
   ]
+  const chartData = chartDays.map((day, index) => ({
+    name: new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(
+      new Date(currentDate.getFullYear(), currentDate.getMonth(), day),
+    ),
+    income: chartValues[index][0],
+    expense: chartValues[index][1],
+  }))
 
   return (
     <div className="app-shell">
@@ -193,7 +213,12 @@ function App() {
       <main className="main">
         <header className="topbar">
           <div>
-            <p className="eyebrow">Rabu, 21 Mei 2025</p>
+            <p className="eyebrow">{new Intl.DateTimeFormat('id-ID', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            }).format(currentDate)}</p>
             <h1>Ringkasan keuangan</h1>
           </div>
           <div className="top-actions">
@@ -339,7 +364,7 @@ function TransactionModal({ onClose, onSave }) {
     title: '',
     amount: '',
     category: 'Makanan',
-    date: today,
+    date: getLocalDateValue(),
   })
   function submit(event) {
     event.preventDefault()
